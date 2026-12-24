@@ -1,0 +1,3 @@
+2d0db15ee5edb5170204bd45682c2271fe7600e79467ab11a8bb072e52930ece  koreader-v2026.07.1-kindlepw2-knuth-fast-3bar-full.zip
+740897ead0ca7af898332be701c8430c971c60c415af80613fd69bb10a3d4bd8  koreader-v2026.07.1-kindlepw2-knuth-fast-3bar-overlay.zip
+98d0e809b694800ab48a7a7ac3c6a30d45bd322d58053df2c7baa8848f9f94ae  koreader-v2026.07.1-kindlepw2-knuth-3bar-update.zip
