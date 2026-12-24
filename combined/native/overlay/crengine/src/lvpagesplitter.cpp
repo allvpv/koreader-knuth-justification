@@ -53,7 +53,8 @@ static LVRendPageContext * main_context = NULL;
 
 LVRendPageContext::LVRendPageContext(LVRendPageList * pageList, int pageHeight, int docFontSize, bool gatherLines)
     : callback(NULL), totalFinalBlocks(0)
-    , renderedFinalBlocks(0), lastPercent(-1), page_list(pageList), page_h(pageHeight)
+    , renderedFinalBlocks(0), lastPercent(-1), progressOffset(0), progressSpan(100)
+    , page_list(pageList), page_h(pageHeight)
     , doc_font_size(docFontSize), gather_lines(gatherLines), current_flow(0), max_flow(0), current_flow_empty(false)
     , footNotes(64), curr_note(NULL)
 {
@@ -76,11 +77,13 @@ bool LVRendPageContext::updateRenderProgress( int numFinalBlocksRendered )
         main_context = this;
     }
     renderedFinalBlocks += numFinalBlocksRendered;
-    int percent = totalFinalBlocks>0 ? renderedFinalBlocks * 100 / totalFinalBlocks : 0;
-    if ( percent<0 )
-        percent = 0;
-    if ( percent>100 )
-        percent = 100;
+    int local_percent = totalFinalBlocks > 0
+            ? (int)((long long)renderedFinalBlocks * progressSpan / totalFinalBlocks) : 0;
+    if ( local_percent < 0 )
+        local_percent = 0;
+    if ( local_percent > progressSpan )
+        local_percent = progressSpan;
+    int percent = progressOffset + local_percent;
     if ( callback && percent>lastPercent+RENDER_PROGRESS_INTERVAL_PERCENT ) {
         if ( progressTimeout.expired() ) {
             callback->OnFormatProgress(percent);

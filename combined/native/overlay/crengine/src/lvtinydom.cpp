@@ -5774,6 +5774,9 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
         // are enough to absorb a boundary shift without making book opening
         // unbounded; exact convergence stops the loop early.
         if ( _lineBreakingMode == 1 && hasKnuthPageTargets(pages) ) {
+            if ( callback ) {
+                callback->OnFormatProgress(101);
+            }
             for ( int refinement=0; refinement<2; refinement++ ) {
                 LVRendPageList target_pages(*pages);
                 LVRendPageList refined_pages;
@@ -5785,6 +5788,10 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
                 {
                     LVRendPageContext context(&refined_pages, _page_height,
                                               _def_font->getSize());
+                    if ( callback ) {
+                        context.setCallback(callback, numFinalBlocks,
+                                101 + refinement * 100, 99);
+                    }
                     renderBlockElement(context, getRootNode(), 0, y0, width,
                             usable_left_overflow, usable_right_overflow);
                     context.Finalize();
@@ -5794,8 +5801,13 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
                 moveRendPages(pages, &refined_pages);
                 _doc_pages = pages;
                 invalidateKnuthPageTargets();
-                if ( converged )
+                if ( converged ) {
+                    if ( callback )
+                        callback->OnFormatProgress(300);
                     break;
+                }
+                if ( callback )
+                    callback->OnFormatProgress(200 + refinement * 100);
             }
         }
         _rendered = true;

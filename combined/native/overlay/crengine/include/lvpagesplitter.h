@@ -402,6 +402,8 @@ class LVRendPageContext
     int totalFinalBlocks;
     int renderedFinalBlocks;
     int lastPercent;
+    int progressOffset;
+    int progressSpan;
     CRTimerUtil progressTimeout;
 
 
@@ -543,8 +545,12 @@ class LVRendPageContext
 public:
 
 
-    void setCallback(LVDocViewCallback * cb, int _totalFinalBlocks) {
+    void setCallback(LVDocViewCallback * cb, int _totalFinalBlocks,
+                     int _progressOffset = 0, int _progressSpan = 100) {
         callback = cb; totalFinalBlocks=_totalFinalBlocks;
+        progressOffset = _progressOffset;
+        progressSpan = _progressSpan;
+        lastPercent = _progressOffset - 1;
         progressTimeout.restart(RENDER_PROGRESS_INTERVAL_MILLIS);
     }
     bool updateRenderProgress( int numFinalBlocksRendered );
