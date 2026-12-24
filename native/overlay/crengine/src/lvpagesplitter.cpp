@@ -191,8 +191,10 @@ void LVRendPageContext::AddLine( int starty, int endy, int flags,
     #endif
     if ( curr_note!=NULL )
         flags |= RN_SPLIT_FOOT_NOTE;
+    lInt16 space_count = formatted_line ? formatted_line->justify_space_count : 0;
+    lInt32 space_target_x64 = formatted_line ? formatted_line->justify_space_target_x64 : -1;
     LVRendLineInfo * line = new LVRendLineInfo(
-            starty, endy, flags, current_flow, formatted_line);
+            starty, endy, flags, current_flow, space_count, space_target_x64);
     lines.add( line );
     current_flow_empty = false;
     if ( curr_note != NULL ) {
@@ -1384,38 +1386,43 @@ void LVRendPageContext::split()
     // metric already includes left/right hanging punctuation, so this target
     // represents the optical page measure rather than the raw glyph advance.
     int page_count = page_list->length();
-    std::vector<KnuthPageSpacingAccumulator> page_spacing(page_count);
     for ( int i=0; i<page_count; i++ )
         page_list->get(i)->word_spacing_target_x64 = -1;
 
+    std::vector<KnuthPageSpacingAccumulator> page_spacing;
+    KnuthFlowPageIndex page_index_lookup;
+    bool lookup_built = false;
+
     for ( int i=0; i<lines.length(); i++ ) {
         LVRendLineInfo * rend_line = lines[i];
-        const formatted_line_t * line = rend_line->getFormattedLine();
-        if ( !line || line->justify_space_count <= 0 ||
-                line->justify_space_target_x64 <= 0 ||
+        lInt16 space_count = rend_line->getJustifySpaceCount();
+        lInt32 space_target_x64 = rend_line->getJustifySpaceTargetX64();
+        if ( space_count <= 0 || space_target_x64 <= 0 ||
                 (rend_line->getFlags() & RN_SPLIT_FOOT_NOTE) )
             continue;
 
-        int page_index = -1;
-        for ( int p=0; p<page_count; p++ ) {
-            LVRendPageInfo * page = page_list->get(p);
-            if ( !(page->flags & RN_PAGE_TYPE_NORMAL) ||
-                    page->flow != rend_line->flow )
-                continue;
-            if ( rend_line->getStart() >= page->start &&
-                    rend_line->getStart() < page->start + page->height ) {
-                page_index = p;
-                break;
+        if ( !lookup_built ) {
+            page_spacing.resize(page_count);
+            for ( int p=0; p<page_count; p++ ) {
+                LVRendPageInfo * page = page_list->get(p);
+                if ( page->flags & RN_PAGE_TYPE_NORMAL )
+                    page_index_lookup.addPage(page->flow, page->start,
+                                              page->height, p);
             }
+            lookup_built = true;
         }
+
+        int page_index = page_index_lookup.findPage(rend_line->flow,
+                                                    rend_line->getStart());
         if ( page_index < 0 )
             continue;
-        page_spacing[page_index].add(line->justify_space_target_x64,
-                                     line->justify_space_count);
+        page_spacing[page_index].add(space_target_x64, space_count);
     }
-    for ( int i=0; i<page_count; i++ ) {
-        page_list->get(i)->word_spacing_target_x64 =
-                (lInt32)page_spacing[i].targetX64();
+    if ( lookup_built ) {
+        for ( int i=0; i<page_count; i++ ) {
+            page_list->get(i)->word_spacing_target_x64 =
+                    (lInt32)page_spacing[i].targetX64();
+        }
     }
 }
 

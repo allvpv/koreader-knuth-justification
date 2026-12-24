@@ -1549,6 +1549,7 @@ protected:
     LVFontGlyphUnsignedMetricCache   _wcache;   // glyph width cache
     LVFontGlyphSignedMetricCache     _lsbcache; // glyph left side bearing cache
     LVFontGlyphSignedMetricCache     _rsbcache; // glyph right side bearing cache
+    LVFontGlyphUnsignedMetricCache   _has_glyph_cache; // cached getGlyphInfo(..., 0) existence
     LVFontLocalGlyphCache            _glyph_cache;
     bool           _drawMonochrome;
     hinting_mode_t _hintingMode;
@@ -1824,6 +1825,7 @@ public:
         _wcache.clear();
         _lsbcache.clear();
         _rsbcache.clear();
+        _has_glyph_cache.clear();
         #if USE_HARFBUZZ==1
         _glyph_cache2.clear();
         _width_cache2.clear();
@@ -3804,6 +3806,22 @@ public:
         return _size;
     }
 
+    /// returns true if getGlyphInfo(ch, &glyph, 0) succeeds, cached per face
+    virtual bool hasGlyphInfo( lChar32 ch )
+    {
+        if ( ch < 0x2D000 ) {
+            lUInt16 cached = _has_glyph_cache.get(ch);
+            if ( cached != CACHED_UNSIGNED_METRIC_NOT_SET )
+                return cached != 0;
+            glyph_info_t glyph;
+            bool found = getGlyphInfo( ch, &glyph, 0 );
+            _has_glyph_cache.put(ch, found ? 1 : 0);
+            return found;
+        }
+        glyph_info_t glyph;
+        return getGlyphInfo( ch, &glyph, 0 );
+    }
+
     /// returns char glyph advance width
     virtual int getCharWidth( lChar32 ch, lChar32 def_char='?' )
     {
@@ -5239,6 +5257,8 @@ public:
 
     virtual bool getGlyphInfo(lUInt32 c, glyph_info_t* g, lChar32 d=0, bool gi=false, bool fb=false)
         { return _font->getGlyphInfo(c, g, d, gi, fb); }
+    virtual bool hasGlyphInfo(lChar32 c)
+        { return _font->hasGlyphInfo(c); }
     virtual bool getGlyphExtraMetric(glyph_extra_metric_t m, lUInt32 c, int& v,
                                       bool s=true, lChar32 d=0, bool fb=false)
         { return _font->getGlyphExtraMetric(m, c, v, s, d, fb); }
@@ -5353,6 +5373,8 @@ public:
         { LVFont* f; lChar32 m; mapChar(ch, f, m); return f->getRightSideBearing(m, n, i); }
     virtual bool getGlyphInfo(lUInt32 c, glyph_info_t* g, lChar32 d=0, bool gi=false, bool fb=false)
         { LVFont* f; lChar32 m; mapChar((lChar32)c, f, m); return f->getGlyphInfo((lUInt32)m, g, d, gi, fb); }
+    virtual bool hasGlyphInfo(lChar32 c)
+        { LVFont* f; lChar32 m; mapChar(c, f, m); return f->hasGlyphInfo(m); }
     virtual bool getGlyphExtraMetric(glyph_extra_metric_t mt, lUInt32 c, int& v,
                                       bool s=true, lChar32 d=0, bool fb=false)
         { LVFont* f; lChar32 m; mapChar((lChar32)c, f, m); return f->getGlyphExtraMetric(mt, (lUInt32)m, v, s, d, fb); }

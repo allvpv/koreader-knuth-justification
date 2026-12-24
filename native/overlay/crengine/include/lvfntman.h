@@ -427,6 +427,12 @@ public:
     */
     virtual bool getGlyphInfo( lUInt32 code, glyph_info_t * glyph, lChar32 def_char=0, bool code_is_glyph_index=false, bool is_fallback=false ) = 0;
 
+    /// returns true if getGlyphInfo(ch, &glyph, 0) succeeds (cached by FreeType faces)
+    virtual bool hasGlyphInfo( lChar32 ch ) {
+        glyph_info_t glyph;
+        return getGlyphInfo( ch, &glyph, 0 );
+    }
+
     /** \brief add glyph SVG path to SVGGlyphsCollector
     */
     virtual bool collectGlyphSVGPath(SVGGlyphsCollector * svg_collector, lUInt32 code, bool code_is_glyph_index=false, bool is_fallback=false) { return false; }

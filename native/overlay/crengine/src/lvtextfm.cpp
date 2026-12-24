@@ -5204,8 +5204,7 @@ public:
             if ( m_kerning_mode == KERNING_MODE_HARFBUZZ &&
                     !(m_flags[i] & LCHAR_IS_SPACE) ) {
                 LVFont * font = (LVFont *)src->t.font;
-                LVFont::glyph_info_t glyph;
-                if ( !font || !font->getGlyphInfo(m_text[i], &glyph, 0) )
+                if ( !font || !font->hasGlyphInfo(m_text[i]) )
                     return false;
             }
         }
@@ -5276,6 +5275,75 @@ public:
         return badness < 10000 ? badness : 10000;
     }
 
+    int getOptimalLeftHang(int first_char, int usable_left_overflow) {
+        src_text_fragment_t * first_src = m_srcs[first_char];
+        LVFont * first_font = first_src ? (LVFont *)first_src->t.font : NULL;
+        if ( !first_font || (m_flags[first_char] & LCHAR_LOCKED_SPACING) ||
+                first_font->getFontFamily() == css_ff_monospace )
+            return 0;
+        int lsb = first_font->getLeftSideBearing(m_text[first_char]);
+        int left_overflow = lsb < 0 ? -lsb : 0;
+        bool check_font;
+        int percent = first_src->lang_cfg->getHangingPercent(
+                false, m_para_dir_is_rtl, check_font, m_text,
+                first_char, m_length - 1 - first_char);
+        if ( percent && check_font && left_overflow > 0 )
+            percent = 0;
+        int shift = 0;
+        if ( percent ) {
+            int char_width = m_widths[first_char] -
+                    (first_char > 0 ? m_widths[first_char-1] : 0);
+            shift = char_width * percent / 100;
+            if ( shift == 0 )
+                shift = 1;
+            if ( char_width > 0.9 * first_font->getSize() &&
+                    lsb > 0.4 * char_width )
+                shift = 0;
+        }
+        if ( shift - lsb > usable_left_overflow )
+            shift = usable_left_overflow + lsb;
+        return shift > 0 ? shift : 0;
+    }
+
+    int getOptimalRightHang(int last_char, bool hyphenated, int usable_right_overflow) {
+        src_text_fragment_t * last_src = m_srcs[last_char];
+        LVFont * last_font = last_src ? (LVFont *)last_src->t.font : NULL;
+        if ( !last_font || last_font->getFontFamily() == css_ff_monospace )
+            return 0;
+        int rsb = hyphenated ? 0 : last_font->getRightSideBearing(m_text[last_char]);
+        int right_overflow = rsb < 0 ? -rsb : 0;
+        int shift = 0;
+        if ( hyphenated ) {
+            int percent = last_src->lang_cfg->getHyphenHangingPercent();
+            if ( percent ) {
+                shift = last_font->getHyphenWidth() * percent / 100;
+                if ( shift == 0 )
+                    shift = 1;
+            }
+        }
+        else {
+            bool check_font;
+            int percent = last_src->lang_cfg->getHangingPercent(
+                    true, m_para_dir_is_rtl, check_font, m_text,
+                    last_char, m_length - 1 - last_char);
+            if ( percent && check_font && right_overflow > 0 )
+                percent = 0;
+            if ( percent ) {
+                int char_width = m_widths[last_char] -
+                        (last_char > 0 ? m_widths[last_char-1] : 0);
+                shift = char_width * percent / 100;
+                if ( shift == 0 )
+                    shift = 1;
+                if ( char_width > 0.9 * last_font->getSize() &&
+                        rsb > 0.4 * char_width )
+                    shift = 0;
+            }
+        }
+        if ( shift - rsb > usable_right_overflow )
+            shift = usable_right_overflow + rsb;
+        return shift > 0 ? shift : 0;
+    }
+
     int getOptimalHangingWidth(int line_start, int line_end, bool hyphenated) {
         if ( !m_hanging_punctuation || line_start > line_end )
             return 0;
@@ -5294,89 +5362,43 @@ public:
         int usable_left_overflow;
         int usable_right_overflow;
         getCurrentLineUsableOverflows(usable_left_overflow, usable_right_overflow);
-        int hanging_width = 0;
-
-        src_text_fragment_t * first_src = m_srcs[first_char];
-        LVFont * first_font = first_src ? (LVFont *)first_src->t.font : NULL;
-        if ( first_font && !(m_flags[first_char] & LCHAR_LOCKED_SPACING) &&
-                first_font->getFontFamily() != css_ff_monospace ) {
-            int lsb = first_font->getLeftSideBearing(m_text[first_char]);
-            int left_overflow = lsb < 0 ? -lsb : 0;
-            bool check_font;
-            int percent = first_src->lang_cfg->getHangingPercent(
-                    false, m_para_dir_is_rtl, check_font, m_text,
-                    first_char, line_end-first_char);
-            if ( percent && check_font && left_overflow > 0 )
-                percent = 0;
-            int shift = 0;
-            if ( percent ) {
-                int char_width = m_widths[first_char] -
-                        (first_char > 0 ? m_widths[first_char-1] : 0);
-                shift = char_width * percent / 100;
-                if ( shift == 0 )
-                    shift = 1;
-                if ( char_width > 0.9 * first_font->getSize() &&
-                        lsb > 0.4 * char_width )
-                    shift = 0;
-            }
-            if ( shift - lsb > usable_left_overflow )
-                shift = usable_left_overflow + lsb;
-            if ( shift > 0 )
-                hanging_width += shift;
-        }
-
-        src_text_fragment_t * last_src = m_srcs[last_char];
-        LVFont * last_font = last_src ? (LVFont *)last_src->t.font : NULL;
-        if ( last_font && last_font->getFontFamily() != css_ff_monospace ) {
-            int rsb = hyphenated ? 0 : last_font->getRightSideBearing(m_text[last_char]);
-            int right_overflow = rsb < 0 ? -rsb : 0;
-            int shift = 0;
-            if ( hyphenated ) {
-                int percent = last_src->lang_cfg->getHyphenHangingPercent();
-                if ( percent ) {
-                    shift = last_font->getHyphenWidth() * percent / 100;
-                    if ( shift == 0 )
-                        shift = 1;
-                }
-            }
-            else {
-                bool check_font;
-                int percent = last_src->lang_cfg->getHangingPercent(
-                        true, m_para_dir_is_rtl, check_font, m_text,
-                        last_char, line_end-last_char);
-                if ( percent && check_font && right_overflow > 0 )
-                    percent = 0;
-                if ( percent ) {
-                    int char_width = m_widths[last_char] -
-                            (last_char > 0 ? m_widths[last_char-1] : 0);
-                    shift = char_width * percent / 100;
-                    if ( shift == 0 )
-                        shift = 1;
-                    if ( char_width > 0.9 * last_font->getSize() &&
-                            rsb > 0.4 * char_width )
-                        shift = 0;
-                }
-            }
-            if ( shift - rsb > usable_right_overflow )
-                shift = usable_right_overflow + rsb;
-            if ( shift > 0 )
-                hanging_width += shift;
-        }
-        return hanging_width;
+        return getOptimalLeftHang(first_char, usable_left_overflow) +
+               getOptimalRightHang(last_char, hyphenated, usable_right_overflow);
     }
 
-    bool buildOptimalBreaks(src_text_fragment_t * para,
-                            std::vector<OptimalLineBreak> & result,
-                            bool allow_hyphens, int tolerance,
-                            bool allow_emergency_stretch) {
+    struct OptimalParagraphPrep {
+        std::vector<OptimalBreakCandidate> candidates;
+        std::vector<int> space_count_prefix;
+        std::vector<int> space_width_prefix;
+        std::vector<long long> min_compressed_x100;
+        std::vector<long long> suffix_min_compressed_x100;
+        std::vector<int> minimum_space_max_tree;
+        std::vector<int> maximum_space_min_tree;
+        std::vector<int> cand_hyphen_width;
+        std::vector<int> cand_start_first_char;
+        std::vector<int> cand_start_left_hang;
+        std::vector<int> cand_last_char;
+        std::vector<int> cand_right_hang;
+        int capacity_tree_size;
+        int uniform_min_space;
+        int uniform_max_space;
+        int max_hang_margin;
+        bool uniform_spaces;
+        bool can_prune_active;
+        OptimalParagraphPrep()
+            : capacity_tree_size(0), uniform_min_space(0), uniform_max_space(0),
+              max_hang_margin(0), uniform_spaces(true), can_prune_active(true) {}
+    };
+
+    bool prepareOptimalParagraph(OptimalParagraphPrep & prep, bool allow_hyphens) {
         std::vector<bool> hyphenation;
         findParagraphHyphenation(hyphenation);
 
-        std::vector<OptimalBreakCandidate> candidates;
-        candidates.reserve(m_length / 2 + 8);
+        prep.candidates.clear();
+        prep.candidates.reserve(m_length / 2 + 8);
         for ( int i=0; i<m_length; i++ ) {
             if ( i == m_length-1 ) {
-                candidates.push_back(OptimalBreakCandidate(i, false, false, 0));
+                prep.candidates.push_back(OptimalBreakCandidate(i, false, false, 0));
                 break;
             }
             bool normal_wrap = (m_flags[i] & LCHAR_ALLOW_WRAP_AFTER) &&
@@ -5384,57 +5406,197 @@ public:
             if ( normal_wrap ) {
                 bool explicit_hyphen = m_text[i] == '-' ||
                         m_text[i] == UNICODE_HYPHEN;
-                candidates.push_back(OptimalBreakCandidate(i, false,
+                prep.candidates.push_back(OptimalBreakCandidate(i, false,
                         explicit_hyphen, 0));
             }
             if ( allow_hyphens && hyphenation[i] && !normal_wrap ) {
-                candidates.push_back(OptimalBreakCandidate(i, true, true, 0));
+                prep.candidates.push_back(OptimalBreakCandidate(i, true, true, 0));
             }
         }
-        if ( candidates.empty() )
+        if ( prep.candidates.empty() )
             return false;
+
+        // Precompute per-candidate hyphen widths and hanging punctuation shifts
+        // once per paragraph so the inner DP loop avoids repeated font queries.
+        prep.cand_hyphen_width.assign(prep.candidates.size(), 0);
+        for ( size_t c=0; c<prep.candidates.size(); c++ ) {
+            if ( prep.candidates[c].hyphenated ) {
+                LVFont * font = (LVFont *)m_srcs[prep.candidates[c].pos]->t.font;
+                if ( font )
+                    prep.cand_hyphen_width[c] = font->getHyphenWidth();
+            }
+        }
+
+        prep.max_hang_margin = 0;
+        if ( m_hanging_punctuation ) {
+            const lUInt16 hang_ignore =
+                    LCHAR_IS_SPACE|LCHAR_IS_COLLAPSED_SPACE|LCHAR_IS_TO_IGNORE;
+            std::vector<int> next_non_ignorable(m_length + 1, m_length);
+            for ( int i=m_length-1; i>=0; i-- ) {
+                next_non_ignorable[i] = (m_flags[i] & hang_ignore)
+                        ? next_non_ignorable[i + 1] : i;
+            }
+            std::vector<int> prev_non_ignorable(m_length, -1);
+            for ( int i=0; i<m_length; i++ ) {
+                prev_non_ignorable[i] = (m_flags[i] & hang_ignore)
+                        ? (i > 0 ? prev_non_ignorable[i - 1] : -1) : i;
+            }
+            int usable_left_overflow;
+            int usable_right_overflow;
+            getCurrentLineUsableOverflows(usable_left_overflow, usable_right_overflow);
+
+            int max_left_hang = 0;
+            int max_right_hang = 0;
+            prep.cand_start_first_char.resize(prep.candidates.size() + 1);
+            prep.cand_start_left_hang.resize(prep.candidates.size() + 1);
+            for ( size_t idx=0; idx<=prep.candidates.size(); idx++ ) {
+                int line_start = idx == 0 ? 0 : (prep.candidates[idx - 1].pos + 1);
+                int fc = line_start < m_length
+                        ? next_non_ignorable[line_start] : m_length;
+                prep.cand_start_first_char[idx] = fc;
+                int lh = fc < m_length
+                        ? getOptimalLeftHang(fc, usable_left_overflow) : 0;
+                prep.cand_start_left_hang[idx] = lh;
+                if ( lh > max_left_hang )
+                    max_left_hang = lh;
+            }
+            prep.cand_last_char.resize(prep.candidates.size());
+            prep.cand_right_hang.resize(prep.candidates.size());
+            for ( size_t c=0; c<prep.candidates.size(); c++ ) {
+                const OptimalBreakCandidate & cur = prep.candidates[c];
+                int line_end = cur.pos;
+                int hang_end = (!cur.hyphenated && (m_flags[line_end] & LCHAR_IS_SPACE))
+                        ? (line_end - 1) : line_end;
+                int lc = hang_end >= 0 ? prev_non_ignorable[hang_end] : -1;
+                prep.cand_last_char[c] = lc;
+                int rh = lc >= 0
+                        ? getOptimalRightHang(lc, cur.hyphenated, usable_right_overflow) : 0;
+                prep.cand_right_hang[c] = rh;
+                if ( rh > max_right_hang )
+                    max_right_hang = rh;
+            }
+            prep.max_hang_margin = max_left_hang + max_right_hang;
+        }
 
         // The renderer gives every adjustable word gap one absolute width.
         // Keep the sum of natural widths and the intersection of all allowed
         // absolute-width intervals so the planner models that exact operation,
         // rather than merely applying the same delta to unlike natural spaces.
-        std::vector<int> space_count_prefix(m_length + 1, 0);
-        std::vector<int> space_width_prefix(m_length + 1, 0);
-        int capacity_tree_size = 1;
-        while ( capacity_tree_size < m_length )
-            capacity_tree_size <<= 1;
-        const int CAPACITY_INF = std::numeric_limits<int>::max() / 4;
-        std::vector<int> minimum_space_max_tree(capacity_tree_size * 2,
-                                                -CAPACITY_INF);
-        std::vector<int> maximum_space_min_tree(capacity_tree_size * 2,
-                                                CAPACITY_INF);
+        prep.space_count_prefix.assign(m_length + 1, 0);
+        prep.space_width_prefix.assign(m_length + 1, 0);
+        prep.min_compressed_x100.assign(m_length + 1, 0);
+        prep.uniform_spaces = true;
+        prep.uniform_min_space = 0;
+        prep.uniform_max_space = 0;
+
+        int tracking_shrink_pct = m_kerning_mode == KERNING_MODE_HARFBUZZ
+                ? m_pbuffer->justify_tracking_shrink_percent : 0;
+        bool has_space = false;
+
+        // First pass: build prefix sums and check space uniformity.
         for ( int i=0; i<m_length; i++ ) {
-            space_count_prefix[i+1] = space_count_prefix[i];
-            space_width_prefix[i+1] = space_width_prefix[i];
+            prep.space_count_prefix[i+1] = prep.space_count_prefix[i];
+            prep.space_width_prefix[i+1] = prep.space_width_prefix[i];
+            int char_width = m_widths[i] - (i > 0 ? m_widths[i-1] : 0);
             if ( (m_flags[i] & LCHAR_IS_SPACE) &&
                     !(m_flags[i] & (LCHAR_LOCKED_SPACING|LCHAR_IS_COLLAPSED_SPACE)) &&
                     (i+1 >= m_length || !(m_flags[i+1] & LCHAR_IS_SPACE)) ) {
-                int width = m_widths[i] - (i > 0 ? m_widths[i-1] : 0);
-                space_count_prefix[i+1]++;
-                space_width_prefix[i+1] += width;
-                int shrink = std::min(width > 1 ? width - 1 : 0,
-                        width * m_pbuffer->justify_space_shrink_percent / 100);
-                int stretch = width *
+                prep.space_count_prefix[i+1]++;
+                prep.space_width_prefix[i+1] += char_width;
+                int shrink = std::min(char_width > 1 ? char_width - 1 : 0,
+                        char_width * m_pbuffer->justify_space_shrink_percent / 100);
+                int stretch = char_width *
                         m_pbuffer->justify_space_stretch_percent / 100;
-                minimum_space_max_tree[capacity_tree_size+i] =
-                        width - shrink;
-                maximum_space_min_tree[capacity_tree_size+i] =
-                        width + stretch;
+                int lo_space = char_width - shrink;
+                int hi_space = char_width + stretch;
+                if ( !has_space ) {
+                    has_space = true;
+                    prep.uniform_min_space = lo_space;
+                    prep.uniform_max_space = hi_space;
+                }
+                else if ( lo_space != prep.uniform_min_space ||
+                          hi_space != prep.uniform_max_space ) {
+                    prep.uniform_spaces = false;
+                }
             }
         }
-        for ( int i=capacity_tree_size-1; i>0; i-- ) {
-            minimum_space_max_tree[i] =
-                    std::max(minimum_space_max_tree[i*2],
-                             minimum_space_max_tree[i*2+1]);
-            maximum_space_min_tree[i] =
-                    std::min(maximum_space_min_tree[i*2],
-                             maximum_space_min_tree[i*2+1]);
+
+        // Build conservative lower bound on compressed line width (x100) and
+        // its suffix minimum for provably exact active-node pruning, even when
+        // HarfBuzz kerning or combining marks produce negative character steps.
+        prep.can_prune_active = (tracking_shrink_pct >= 0 && tracking_shrink_pct <= 100);
+        if ( prep.can_prune_active ) {
+            for ( int i=0; i<m_length; i++ ) {
+                int char_width = m_widths[i] - (i > 0 ? m_widths[i-1] : 0);
+                long long contrib = (long long)char_width * (100 - tracking_shrink_pct);
+                if ( prep.space_count_prefix[i+1] > prep.space_count_prefix[i] ) {
+                    int shrink = std::min(char_width > 1 ? char_width - 1 : 0,
+                            char_width * m_pbuffer->justify_space_shrink_percent / 100);
+                    int max_sp_shrink = prep.uniform_spaces
+                            ? std::max(0, shrink) : std::max(1, shrink);
+                    contrib -= (long long)max_sp_shrink * 100;
+                }
+                prep.min_compressed_x100[i+1] = prep.min_compressed_x100[i] + contrib;
+            }
+            prep.suffix_min_compressed_x100.resize(m_length + 1);
+            prep.suffix_min_compressed_x100[m_length] = prep.min_compressed_x100[m_length];
+            for ( int i=m_length-1; i>=0; i-- ) {
+                prep.suffix_min_compressed_x100[i] = std::min(
+                        prep.min_compressed_x100[i],
+                        prep.suffix_min_compressed_x100[i+1]);
+            }
         }
+
+        // Only build segment trees when adjustable spaces have non-uniform bounds.
+        if ( !prep.uniform_spaces ) {
+            int capacity_tree_size = 1;
+            while ( capacity_tree_size < m_length )
+                capacity_tree_size <<= 1;
+            prep.capacity_tree_size = capacity_tree_size;
+            const int CAPACITY_INF = std::numeric_limits<int>::max() / 4;
+            prep.minimum_space_max_tree.assign(capacity_tree_size * 2, -CAPACITY_INF);
+            prep.maximum_space_min_tree.assign(capacity_tree_size * 2, CAPACITY_INF);
+            for ( int i=0; i<m_length; i++ ) {
+                if ( prep.space_count_prefix[i+1] > prep.space_count_prefix[i] ) {
+                    int width = m_widths[i] - (i > 0 ? m_widths[i-1] : 0);
+                    int shrink = std::min(width > 1 ? width - 1 : 0,
+                            width * m_pbuffer->justify_space_shrink_percent / 100);
+                    int stretch = width *
+                            m_pbuffer->justify_space_stretch_percent / 100;
+                    prep.minimum_space_max_tree[capacity_tree_size+i] =
+                            width - shrink;
+                    prep.maximum_space_min_tree[capacity_tree_size+i] =
+                            width + stretch;
+                }
+            }
+            for ( int i=capacity_tree_size-1; i>0; i-- ) {
+                prep.minimum_space_max_tree[i] =
+                        std::max(prep.minimum_space_max_tree[i*2],
+                                 prep.minimum_space_max_tree[i*2+1]);
+                prep.maximum_space_min_tree[i] =
+                        std::min(prep.maximum_space_min_tree[i*2],
+                                 prep.maximum_space_min_tree[i*2+1]);
+            }
+        }
+        return true;
+    }
+
+    bool buildOptimalBreaks(src_text_fragment_t * para,
+                            const OptimalParagraphPrep & prep,
+                            std::vector<OptimalLineBreak> & result,
+                            int tolerance,
+                            bool allow_emergency_stretch) {
+        const std::vector<OptimalBreakCandidate> & candidates = prep.candidates;
+        if ( candidates.empty() )
+            return false;
+
+        const std::vector<int> & space_count_prefix = prep.space_count_prefix;
+        const std::vector<int> & space_width_prefix = prep.space_width_prefix;
+        const std::vector<long long> & min_compressed_x100 = prep.min_compressed_x100;
+        const std::vector<long long> & suffix_min_compressed_x100 =
+                prep.suffix_min_compressed_x100;
+        const int capacity_tree_size = prep.capacity_tree_size;
+        const int CAPACITY_INF = std::numeric_limits<int>::max() / 4;
         const auto rangeMaximum = [capacity_tree_size, CAPACITY_INF](
                 const std::vector<int> & tree, int left, int right) {
             int value = -CAPACITY_INF;
@@ -5477,13 +5639,43 @@ public:
         bool if_not_first = para->flags & LTEXT_LAST_LINE_IF_NOT_FIRST;
         int last_align = (para->flags >> LTEXT_LAST_LINE_ALIGN_SHIFT) & LTEXT_FLAG_NEWLINE;
 
+        // Compact active list of reachable previous break candidates.
+        std::vector<int> active;
+        active.reserve(64);
+        active.push_back(-1);
+
         for ( size_t current=0; current<candidates.size(); current++ ) {
             const OptimalBreakCandidate & cur = candidates[current];
-            for ( int previous=-1; previous<(int)current; previous++ ) {
+            long long cur_min_compressed_x100 = prep.can_prune_active
+                    ? suffix_min_compressed_x100[cur.pos] : 0;
+            size_t write_idx = 0;
+            for ( size_t a=0; a<active.size(); a++ ) {
+                int previous = active[a];
                 int previous_pos = previous >= 0 ? candidates[previous].pos : -1;
-                if ( previous_pos >= cur.pos )
+                if ( previous_pos >= cur.pos ) {
+                    active[write_idx++] = previous;
                     continue;
+                }
+                bool first_line = previous < 0;
+                int target_width = regular_width -
+                        (first_line ? first_indent : following_indent);
+                if ( target_width <= 0 ) {
+                    // target_width is fixed for this previous; it can never fit.
+                    continue;
+                }
                 int line_start = previous_pos + 1;
+                if ( prep.can_prune_active ) {
+                    long long min_span_x100 = cur_min_compressed_x100 -
+                            min_compressed_x100[line_start];
+                    long long max_allowed_x100 = 100LL *
+                            ((long long)target_width + prep.max_hang_margin);
+                    if ( min_span_x100 > max_allowed_x100 ) {
+                        // Permanently overfull for cur and every future candidate.
+                        continue;
+                    }
+                }
+                active[write_idx++] = previous;
+
                 int line_end = cur.pos;
                 int width_before = line_start > 0 ? m_widths[line_start-1] : 0;
                 int natural_width = m_widths[line_end] - width_before;
@@ -5494,21 +5686,21 @@ public:
                     capacity_end = line_end;
                 }
                 if ( cur.hyphenated ) {
-                    LVFont * font = (LVFont *)m_srcs[line_end]->t.font;
-                    if ( font )
-                        natural_width += font->getHyphenWidth();
+                    natural_width += prep.cand_hyphen_width[current];
                 }
                 // Account for the exact left/right punctuation (or hyphen)
                 // overhang that addLine() will apply while rendering.
-                int hanging_width = getOptimalHangingWidth(
-                        line_start, capacity_end - 1, cur.hyphenated);
+                int hanging_width = 0;
+                if ( m_hanging_punctuation ) {
+                    int fc = prep.cand_start_first_char[previous + 1];
+                    int lc = prep.cand_last_char[current];
+                    if ( fc <= lc ) {
+                        hanging_width = prep.cand_start_left_hang[previous + 1] +
+                                prep.cand_right_hang[current];
+                    }
+                }
                 natural_width -= hanging_width;
 
-                bool first_line = previous < 0;
-                int target_width = regular_width -
-                        (first_line ? first_indent : following_indent);
-                if ( target_width <= 0 )
-                    continue;
                 int diff = knuthOpticalLineAdjustment(
                         target_width, natural_width + hanging_width,
                         hanging_width);
@@ -5527,10 +5719,18 @@ public:
                 if ( space_count > 0 ) {
                     natural_space_total = space_width_prefix[capacity_end] -
                                           space_width_prefix[line_start];
-                    int minimum_common_space = rangeMaximum(
-                            minimum_space_max_tree, line_start, capacity_end);
-                    int maximum_common_space = rangeMinimum(
-                            maximum_space_min_tree, line_start, capacity_end);
+                    int minimum_common_space;
+                    int maximum_common_space;
+                    if ( prep.uniform_spaces ) {
+                        minimum_common_space = prep.uniform_min_space;
+                        maximum_common_space = prep.uniform_max_space;
+                    }
+                    else {
+                        minimum_common_space = rangeMaximum(
+                                prep.minimum_space_max_tree, line_start, capacity_end);
+                        maximum_common_space = rangeMinimum(
+                                prep.maximum_space_min_tree, line_start, capacity_end);
+                    }
                     if ( minimum_common_space > maximum_common_space ) {
                         // Integer rasterisation can make nominally identical
                         // spaces differ by a pixel (and mixed fonts can differ
@@ -5726,6 +5926,18 @@ public:
                     }
                 }
             }
+            active.resize(write_idx);
+            bool current_reachable = false;
+            for ( int f=0; f<4; f++ ) {
+                if ( cost[current*4 + f] < INF ) {
+                    current_reachable = true;
+                    break;
+                }
+            }
+            if ( current_reachable )
+                active.push_back((int)current);
+            else if ( active.empty() )
+                return false;
         }
 
         int final_candidate = (int)candidates.size() - 1;
@@ -5764,12 +5976,15 @@ public:
                                bool preFormattedOnly, bool isLastPara) {
         if ( !canOptimizeParagraph(para, preFormattedOnly) )
             return false;
+        OptimalParagraphPrep prep;
+        if ( !prepareOptimalParagraph(prep, true) )
+            return false;
         std::vector<OptimalLineBreak> breaks;
         // Hyphens are free: include discretionary and explicit opportunities
         // in the first pass, and reserve only emergency stretch for fallback.
-        if ( !buildOptimalBreaks(para, breaks, true,
+        if ( !buildOptimalBreaks(para, prep, breaks,
                     m_pbuffer->justify_pretolerance, false) &&
-                !buildOptimalBreaks(para, breaks, true,
+                !buildOptimalBreaks(para, prep, breaks,
                     m_pbuffer->justify_tolerance, true) )
             return false;
 

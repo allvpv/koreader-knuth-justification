@@ -262,9 +262,10 @@ public:
 class LVRendLineInfo {
     friend struct PageSplitState;
     LVFootNoteList * links; // 4 bytes
-    const formatted_line_t * formatted_line; // optional Knuth page metric
     int start;              // 4 bytes
     int height;             // 4 bytes (we may get extra tall lines with tables TR)
+    lInt32 justify_space_target_x64; // copied Knuth page metric (by value; formatted_line_t is freed by _renderedBlockCache)
+    lInt16 justify_space_count;      // adjustable word gaps represented by justify_space_target_x64
 public:
     lUInt16 flags;          // 2 bytes
     lUInt16 flow;           // 2 bytes (should be enough)
@@ -285,7 +286,8 @@ public:
 
     void clear() {
         start = -1; height = 0; flags = 0;
-        formatted_line = NULL;
+        justify_space_target_x64 = -1;
+        justify_space_count = 0;
         if ( links!=NULL ) {
             delete links;
             links=NULL;
@@ -297,19 +299,21 @@ public:
     inline int getHeight() const { return height; }
     inline lUInt16 getFlags() const { return flags; }
 
-    LVRendLineInfo() : links(NULL), formatted_line(NULL), start(-1), height(0), flags(0), flow(0) { }
+    LVRendLineInfo() : links(NULL), start(-1), height(0), justify_space_target_x64(-1), justify_space_count(0), flags(0), flow(0) { }
     LVRendLineInfo( int line_start, int line_end, lUInt16 line_flags )
-    : links(NULL), formatted_line(NULL), start(line_start), height(line_end-line_start), flags(line_flags), flow(0)
+    : links(NULL), start(line_start), height(line_end-line_start), justify_space_target_x64(-1), justify_space_count(0), flags(line_flags), flow(0)
     {
     }
     LVRendLineInfo( int line_start, int line_end, lUInt16 line_flags, int flow,
-                    const formatted_line_t * source_line=NULL )
-    : links(NULL), formatted_line(source_line), start(line_start),
-      height(line_end-line_start), flags(line_flags), flow(flow)
+                    lInt16 space_count=0, lInt32 space_target_x64=-1 )
+    : links(NULL), start(line_start), height(line_end-line_start),
+      justify_space_target_x64(space_target_x64), justify_space_count(space_count),
+      flags(line_flags), flow(flow)
     {
     }
     LVFootNoteList * getLinks() { return links; }
-    const formatted_line_t * getFormattedLine() const { return formatted_line; }
+    lInt16 getJustifySpaceCount() const { return justify_space_count; }
+    lInt32 getJustifySpaceTargetX64() const { return justify_space_target_x64; }
     ~LVRendLineInfo()
     {
         clear();

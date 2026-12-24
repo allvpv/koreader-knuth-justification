@@ -36,6 +36,7 @@
 #include "lvdrawbuf.h"
 #include "lvstsheet.h"
 #include "lvpagesplitter.h"
+#include "knuthpagespacing.h"
 #include "lvptrvec.h"
 #include "lvhashtable.h"
 #include "lvimg.h"
@@ -2773,6 +2774,8 @@ private:
     // mapping of DocFragment node dataIndex to the _doc_rendering_hash that this docFragment is currently rendered for
     LVHashTable<lUInt32, lUInt32> _rendered_fragments;
     LVRendPageList * _doc_pages; // pointer to LVDocView's m_pages
+    mutable KnuthPageTargetIndex _knuth_page_targets;
+    mutable const LVRendPageList * _knuth_page_targets_src;
 #endif
 
     lString32 _docStylesheetFileName;
@@ -2923,21 +2926,29 @@ public:
     int getPageHeight() { return _page_height; }
     /// returns page width setting
     int getPageWidth() { return _page_width; }
+    /// invalidate cached Knuth page-target lookup index
+    void invalidateKnuthPageTargets() {
+        _knuth_page_targets_src = NULL;
+        _knuth_page_targets.clear();
+    }
     /// returns the optimized visible word-space baseline for the page at y
     int getPageWordSpacingTargetX64(int y) {
         if ( !_doc_pages )
             return -1;
-        int nearest = -1;
-        for ( int i=0; i<_doc_pages->length(); i++ ) {
-            LVRendPageInfo * page = _doc_pages->get(i);
-            if ( !(page->flags & RN_PAGE_TYPE_NORMAL) )
-                continue;
-            if ( page->start <= y )
-                nearest = page->word_spacing_target_x64;
-            if ( y >= page->start && y < page->start + page->height )
-                return page->word_spacing_target_x64;
+        int len = _doc_pages->length();
+        if ( _knuth_page_targets_src != _doc_pages ||
+                _knuth_page_targets.sourceLength() != len ) {
+            _knuth_page_targets.reset(len);
+            _knuth_page_targets.reserve((size_t)len);
+            for ( int i=0; i<len; i++ ) {
+                LVRendPageInfo * page = _doc_pages->get(i);
+                if ( page->flags & RN_PAGE_TYPE_NORMAL )
+                    _knuth_page_targets.addNormalPage(page->start, page->height,
+                            page->word_spacing_target_x64);
+            }
+            _knuth_page_targets_src = _doc_pages;
         }
-        return nearest;
+        return _knuth_page_targets.findTarget(y);
     }
 
     /// Get/set the device screen size, which  is only used to support CSS media queries

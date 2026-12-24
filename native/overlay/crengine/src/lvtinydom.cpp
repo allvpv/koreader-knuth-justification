@@ -3978,6 +3978,7 @@ ldomDocument::ldomDocument()
 , _partial_rerendering_fake_node_style_hash(0)
 , _rendered_fragments(16)
 , _doc_pages(NULL)
+, _knuth_page_targets_src(NULL)
 #endif
 , lists(100)
 {
@@ -4029,6 +4030,7 @@ ldomDocument::ldomDocument( ldomDocument & doc )
 , _partial_rerendering_fake_node_style_hash(0)
 , _rendered_fragments(16)
 , _doc_pages(NULL)
+, _knuth_page_targets_src(NULL)
 #endif
 , _container(doc._container)
 , lists(100)
@@ -5539,6 +5541,7 @@ bool ldomDocument::partialRender( ldomNode * node ) {
     // with the one we just build.
     if ( _doc_pages ) {
         _doc_pages->replacePages(base_y, orig_h, &newpages, next_fragments_shift_y);
+        invalidateKnuthPageTargets();
     }
 
     _partial_rerenderings_count++;
@@ -5581,8 +5584,15 @@ static void moveRendPages(LVRendPageList * destination,
                           LVRendPageList * source) {
     destination->clear();
     destination->setHasNonLinearFlows(source->hasNonLinearFlows());
-    while ( !source->empty() )
-        destination->add(source->remove(0));
+    int count = source->length();
+    if ( count <= 0 )
+        return;
+    destination->reserve(count);
+    std::vector<LVRendPageInfo *> moved(count);
+    for ( int i=count-1; i>=0; i-- )
+        moved[i] = source->remove(i);
+    for ( int i=0; i<count; i++ )
+        destination->add(moved[i]);
 }
 
 bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback, int width, int dy,
@@ -5593,6 +5603,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
     // Knuth targets are serialized in each LVRendPageInfo and are therefore
     // available after either a fresh split or a cache load.
     _doc_pages = pages;
+    invalidateKnuthPageTargets();
     CRLog::info("Render is called for width %d, pageHeight=%d, fontFace=%s, docFlags=%d", width, dy, def_font->getTypeFace().c_str(), getDocFlags() );
     CRLog::trace("initializing default style...");
     //persist();
@@ -5659,6 +5670,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
             _rerendering_delayed = true;
             // A partial rerendering will update LVDocView's m_pages in-place: keep it reachable.
             _doc_pages = pages;
+            invalidateKnuthPageTargets();
             // Pretend to LVDocView::Render() that no rerendering was done, to avoid some of its work
             return false;
         }
@@ -5764,6 +5776,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
                 if ( showCover )
                     refined_pages.add(new LVRendPageInfo(_page_height));
                 _doc_pages = &target_pages;
+                invalidateKnuthPageTargets();
                 _renderedBlockCache.clear();
                 {
                     LVRendPageContext context(&refined_pages, _page_height,
@@ -5776,6 +5789,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
                                                       &refined_pages);
                 moveRendPages(pages, &refined_pages);
                 _doc_pages = pages;
+                invalidateKnuthPageTargets();
                 if ( converged )
                     break;
             }
@@ -5823,6 +5837,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
         if ( was_just_rendered_from_cache && _pagesData.pos() ) {
             _pagesData.setPos(0);
             pages->deserialize( _pagesData );
+            invalidateKnuthPageTargets();
         }
         CRLog::info("%d rendered pages found", pages->length() );
 
