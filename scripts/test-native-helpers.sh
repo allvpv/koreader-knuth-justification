@@ -16,3 +16,17 @@ ${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
     "$repo_dir/tests/fractional_tracking_test.cpp" \
     -o "$build_dir/fractional_tracking_test"
 "$build_dir/fractional_tracking_test"
+
+${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
+    -I"$repo_dir/native/overlay/crengine/include" \
+    -I"$repo_dir/tests/stubs" \
+    "$repo_dir/tests/page_list_copy_test.cpp" \
+    -o "$build_dir/page_list_copy_test"
+"$build_dir/page_list_copy_test"
+
+${CXX:-c++} -std=c++11 -Wall -Wextra -Werror \
+    -I"$repo_dir/combined/native/overlay/crengine/include" \
+    -I"$repo_dir/tests/stubs" \
+    "$repo_dir/tests/page_list_copy_test.cpp" \
+    -o "$build_dir/combined_page_list_copy_test"
+"$build_dir/combined_page_list_copy_test"
