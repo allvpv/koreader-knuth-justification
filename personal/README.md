@@ -1,17 +1,12 @@
-# Personal Kindle PW5 KOReader Branch (`personal`)
+# Personal Kindle PW5 Knuth Branch (`personal`)
 
-This branch tracks personal Kindle Paperwhite 5 (11th gen, FW 5.15.1.1, `TARGET=kindlepw2` soft-float, launched via scriptlet) customizations on top of the upstream-ready Knuth performance & crash fixes (`perf/large-book-knuth-speedup`).
+This branch tracks personal Kindle Paperwhite 5 (11th gen, FW 5.15.1.1, `TARGET=kindlepw2` soft-float, launched via scriptlet) Knuth-justification customizations on top of the upstream-ready Knuth performance and crash fixes (`perf/large-book-knuth-speedup` and `fix/knuth-footnotes-double-free`). General non-Knuth KOReader patches live in [`allvpv/koreader-patches`](https://github.com/allvpv/koreader-patches).
 
-## Personal Patches (`personal/patches/`)
+## Knuth Personal Patch (`personal/patches/`)
 
-Every `personal/patches/*.lua` file is automatically bundled into `koreader/patches/` by `personal/scripts/package-pw5-personal.sh`.
+`personal/patches/*.lua` is bundled into `koreader/patches/` by `personal/scripts/package-pw5-personal.sh`.
 
-1. **[`personal/patches/2-dict-exact-match-first.lua`](patches/2-dict-exact-match-first.lua)** *(standalone — works on stock KOReader)*
-   - Fixes the `sdcv` alphabetical ordering quirk ([Dushistov/sdcv#89](https://github.com/Dushistov/sdcv/issues/89)) where looking up an inflected word that also has its own entry (like *"tantalizing"*) shows the base stem (*"tantalize"*) first.
-   - Stably promotes exact matches (case-sensitive, then case-insensitive) to the top within each dictionary while preserving your configured dictionary order and homograph order.
-   - Unit test: `luajit personal/tests/test_dict_exact_match_first.lua`.
-
-2. **[`personal/patches/2-knuth-refine-progress.lua`](patches/2-knuth-refine-progress.lua)** *(pairs with the custom `libkoreader-cre.so` on this branch)*
+1. **[`personal/patches/2-knuth-refine-progress.lua`](patches/2-knuth-refine-progress.lua)** *(pairs with the custom `libkoreader-cre.so` on this branch)*
    - Native CREngine (`combined/native/overlay/crengine/`) emits `OnFormatProgress(101..300)` during the two Knuth page-target refinement passes (`101..200` for pass 1, `201..300` for pass 2). Greedy mode still emits only `0..100`.
    - The user patch extends KOReader's top-left loading bar from 2 segments to 3 equal segments when Knuth page-level mode is active (Load/Styles | Format | Knuth Refinement). Greedy mode and cache saves keep the stock 2-segment bar.
    - Unit test: `luajit personal/tests/test_3bar_progress.lua`.

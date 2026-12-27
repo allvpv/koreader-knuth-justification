@@ -1,43 +1,41 @@
-# Personal KOReader Mods & Kindle PW5 Build
+# Personal KOReader Knuth Justification Build (Kindle PW5)
 
-Personal fork of [`hanspinckaers/koreader-knuth-justification`](https://github.com/hanspinckaers/koreader-knuth-justification) for Kindle Paperwhite 5 (KOReader `v2026.07.1`). It combines fast page-level Knuth–Plass justification with small quality-of-life KOReader user patches.
+Personal fork of [`hanspinckaers/koreader-knuth-justification`](https://github.com/hanspinckaers/koreader-knuth-justification) for Kindle Paperwhite 5 (KOReader `v2026.07.1`). This repository contains only Knuth–Plass justification engine improvements, crash fixes, and the matching 3-part loading bar patch. (General KOReader patches and plugins live separately in [`allvpv/koreader-patches`](https://github.com/allvpv/koreader-patches).)
 
 ## What's Added Here
 
-### User Patches (standalone or bundled)
+### Knuth User Patch
 
-| Mod | Path | What it does | Works on stock KOReader? |
+| Mod | Path | What it does | Requirements |
 |---|---|---|---|
-| **Exact dictionary match first** | [`personal/patches/2-dict-exact-match-first.lua`](personal/patches/2-dict-exact-match-first.lua) | When you look up a word like *"tantalizing"*, KOReader's dictionary engine (`sdcv`) can show *"tantalize"* first just because it comes earlier alphabetically. This patch puts exact word matches first inside each dictionary while keeping your dictionary order intact. | Yes — drop the `.lua` file into `koreader/patches/` and restart. |
-| **3-part Knuth loading progress bar** | [`personal/patches/2-knuth-refine-progress.lua`](personal/patches/2-knuth-refine-progress.lua) | When opening big books in Knuth page-level mode, KOReader's top-left loading bar hits 99% and looks stuck during the final refinement step. This adds a third segment to the bar so you can see that last step moving. Normal greedy mode still shows the usual 2-part bar. | Needs the custom `libkoreader-cre.so` from Releases (which emits the extra progress steps). |
+| **3-part Knuth loading progress bar** | [`personal/patches/2-knuth-refine-progress.lua`](personal/patches/2-knuth-refine-progress.lua) | When opening big books in Knuth page-level mode, KOReader's top-left loading bar hits 99% and looks stuck during the final refinement step. This adds a third segment to the bar so you can see that last step moving. Normal greedy mode still shows the usual 2-part bar. | Needs the custom `libkoreader-cre.so` built from this branch (which emits the extra progress steps). |
 
 ### Native Engine Improvements
 
 | Mod | Path | What it does |
 |---|---|---|
-| **Fast Knuth typesetting on huge books + crash fix** | [`combined/native/overlay/crengine/`](combined/native/overlay/crengine/) and [`native/overlay/crengine/`](native/overlay/crengine/) | Removes major slowdowns on very large books (for example, opening *The Complete Novels of Leo Tolstoy* dropped from 50+ minutes to under 2 minutes) and fixes a memory crash during cache eviction. Also submitted upstream on `perf/large-book-knuth-speedup`. |
-| **Knuth refinement progress events** | [`combined/native/overlay/crengine/`](combined/native/overlay/crengine/) | Reports live progress during the two Knuth page-refinement passes so the 3-part progress bar patch can display them. |
+| **Fast Knuth typesetting on huge books + cache UAF fix** | [`combined/native/overlay/crengine/`](combined/native/overlay/crengine/) and [`native/overlay/crengine/`](native/overlay/crengine/) | Removes major slowdowns on very large books (for example, opening *The Complete Novels of Leo Tolstoy* dropped from 50+ minutes to under 2 minutes) and fixes a memory use-after-free during cache eviction. Submitted upstream on `perf/large-book-knuth-speedup`. |
+| **In-page footnotes double-free crash fix** | [`combined/native/overlay/crengine/`](combined/native/overlay/crengine/) and [`native/overlay/crengine/`](native/overlay/crengine/) | Fixes a `munmap_chunk()` / `Bus error` crash when opening EPUBs with in-page footnotes in Knuth page-level mode by giving `CompactArray` proper deep-copy semantics and removing the redundant `target_pages(*pages)` copy during refinement. Submitted upstream on `fix/knuth-footnotes-double-free`. |
+| **Knuth refinement progress events** | [`combined/native/overlay/crengine/`](combined/native/overlay/crengine/) | Reports live progress (`101..300`) during the two Knuth page-refinement passes so the 3-part progress bar patch can display them. |
 
 ## Quick Install
 
-- **Just want a standalone user patch** (like `2-dict-exact-match-first.lua`):
-  Copy the `.lua` file from `personal/patches/` into `koreader/patches/` on your device and restart KOReader.
-- **Want the full Kindle PW5 build** (fast Knuth engine + all personal patches):
-  Download a zip from **Releases**, unzip it, and merge its `koreader/` folder into your Kindle's `koreader/` folder (do not delete your existing folder so your settings, history, and fonts stay safe). See [`personal/README.md`](personal/README.md) for the exact `rsync` commands.
+Download a build from **Releases**, unzip it, and merge its `koreader/` folder into your Kindle's `koreader/` folder (do not delete your existing folder so your settings, history, and fonts stay safe). See [`personal/README.md`](personal/README.md) for the exact `rsync` / `scp` commands.
 
 ## Repository Layout & Branches
 
 ### Key paths
-- `personal/patches/` — Personal KOReader user patches (auto-bundled into release zips).
-- `personal/tests/` — Host-side LuaJIT unit tests for personal patches.
+- `personal/patches/` — Knuth-specific personal user patch (`2-knuth-refine-progress.lua`), auto-bundled into release zips.
+- `personal/tests/` — Host-side LuaJIT unit test for the 3-part Knuth progress bar patch.
 - `personal/scripts/` — Packaging script for Kindle PW5 release zips.
 - `combined/` — Integrated Knuth justification + fractional kerning build (`v2026.07.1`).
 - `native/`, `plugin/`, `patches/` — Original standalone Knuth overlay plugin and CREngine overlay.
 - `scripts/`, `tests/` — Upstream build, sync, and verification scripts/tests.
 
 ### Branches
-- `personal` *(default)* — Everything below, plus personal Kindle PW5 patches and README.
-- `perf/large-book-knuth-speedup` — Clean upstream PR branch with only the Knuth performance and crash fixes.
+- `personal` *(default)* — Everything below, plus the 3-part Knuth refinement progress bar and PW5 packaging.
+- `perf/large-book-knuth-speedup` — Clean upstream PR branch with the Knuth performance speedup and `LVRendLineInfo` UAF fix.
+- `fix/knuth-footnotes-double-free` — Clean upstream PR branch fixing the in-page footnotes double-free crash.
 - `main` — Clean mirror of `hanspinckaers/koreader-knuth-justification`.
 
 ---
@@ -58,12 +56,11 @@ hanging punctuation participates in the same optical-width metric.
 
 ### Running tests
 
-Run the upstream plugin/native tests and personal patch tests with LuaJIT:
+Run the upstream plugin/native tests and the 3-bar progress test with LuaJIT:
 
 ```sh
 ./scripts/test.sh
 luajit personal/tests/test_3bar_progress.lua
-luajit personal/tests/test_dict_exact_match_first.lua
 ```
 
 ### Building from source
