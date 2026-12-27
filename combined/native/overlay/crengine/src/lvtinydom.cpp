@@ -5778,11 +5778,10 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
                 callback->OnFormatProgress(101);
             }
             for ( int refinement=0; refinement<2; refinement++ ) {
-                LVRendPageList target_pages(*pages);
                 LVRendPageList refined_pages;
                 if ( showCover )
                     refined_pages.add(new LVRendPageInfo(_page_height));
-                _doc_pages = &target_pages;
+                _doc_pages = pages;
                 invalidateKnuthPageTargets();
                 _renderedBlockCache.clear();
                 {
@@ -5796,7 +5795,7 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
                             usable_left_overflow, usable_right_overflow);
                     context.Finalize();
                 }
-                bool converged = sameKnuthPageTargets(&target_pages,
+                bool converged = sameKnuthPageTargets(pages,
                                                       &refined_pages);
                 moveRendPages(pages, &refined_pages);
                 _doc_pages = pages;

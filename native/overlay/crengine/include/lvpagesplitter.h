@@ -99,7 +99,7 @@ template <typename T, int RESIZE_MULT, int RESIZE_ADD> class CompactArray
             }
             _list[_length++] = item;
         }
-        void add( T * items, int count )
+        void add( const T * items, int count )
         {
             if ( count<=0 )
                 return;
@@ -153,10 +153,26 @@ public:
     : _data(NULL)
     {
     }
+    CompactArray( const CompactArray & v )
+    : _data(NULL)
+    {
+        if ( v._data && v._data->length() > 0 ) {
+            add( v._data->_list, v._data->length() );
+        }
+    }
+    CompactArray & operator = ( const CompactArray & v )
+    {
+        if ( this == &v )
+            return *this;
+        clear();
+        if ( v._data && v._data->length() > 0 ) {
+            add( v._data->_list, v._data->length() );
+        }
+        return *this;
+    }
     ~CompactArray()
     {
-        if ( _data )
-            delete _data; // NOLINT(clang-analyzer-cplusplus.NewDelete)
+        clear();
     }
     void add( T item )
     {
@@ -164,8 +180,10 @@ public:
             _data = new Array();
         _data->add(item);
     }
-    void add( T * items, int count )
+    void add( const T * items, int count )
     {
+        if ( count<=0 )
+            return;
         if ( !_data )
             _data = new Array();
         _data->add(items, count);
